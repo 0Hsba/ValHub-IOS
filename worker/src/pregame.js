@@ -1,7 +1,9 @@
 import { pd, glz, upstreamError } from "./riot.js";
 import { getTokens } from "./riotAuth.js";
 
-const AGENT_TYPE = "01bb38e6-da50-4e15-a8f8-a1ef7ff7e3c4";
+const AGENT_TYPE = "01bb38e1-da47-4e6a-9b3d-945fe4655707";
+// The 5 starter agents are free and never listed in entitlements.
+const STARTERS = ["9f0d8ba9-4140-b941-57d3-a7ad57c6b417", "eb93336a-449b-9c1b-0a54-a891f7921d69", "add6443a-41bd-e414-f6ad-e58d267f4e95", "569fdd95-4d10-43ab-ca70-79becc718b46", "320b2a48-4d9b-a075-30f1-1f93a9b638fa"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const upstream = (status, where = "/pregame") => upstreamError(status, where);
 
@@ -29,7 +31,7 @@ export async function getPregame(env, accountId) {
     pd(env, accountId, `/store/v1/entitlements/{puuid}/${AGENT_TYPE}`),
   ]);
   if (!m.ok) throw upstream(m.status);
-  return { state: "select", ...normalizePregame(m.json, t.puuid, (own.Entitlements ?? []).map((e) => e.ItemID)) };
+  return { state: "select", ...normalizePregame(m.json, t.puuid, [...new Set([...STARTERS, ...(own.Entitlements ?? []).map((e) => e.ItemID)])]) };
 }
 
 // action : "select" | "lock"

@@ -39,7 +39,9 @@ describe("pregame", () => {
       return new Response("", { status: 500 });
     }));
     const b = await (await call(e, "/pregame")).json();
-    expect(b).toMatchObject({ state: "select", myAgent: AGENT, owned: [AGENT] });
+    expect(b).toMatchObject({ state: "select", myAgent: AGENT, });
+    expect(b.owned).toContain(AGENT);
+    expect(b.owned).toContain("eb93336a-449b-9c1b-0a54-a891f7921d69");
   });
   it("POST /pregame/lock calls the lock endpoint for the given match and agent", async () => {
     const e = await acct();
