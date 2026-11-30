@@ -3,13 +3,16 @@ import { getWeapons, getBuddies } from "./assets.js";
 const lc = (x) => String(x).toLowerCase();
 
 // Many skins have no top-level icon in valorant-api: fall back to a level, then a variant, then the weapon.
-export function skinIcon(skin, weapon) {
-  return skin.displayIcon
-    || skin.levels?.find((l) => l.displayIcon)?.displayIcon
-    || skin.chromas?.find((c) => c.fullRender)?.fullRender
-    || skin.chromas?.find((c) => c.displayIcon)?.displayIcon
-    || weapon?.displayIcon || "";
+export function skinIcons(skin, weapon) {
+  const all = [
+    skin.displayIcon,
+    ...(skin.levels ?? []).map((l) => l.displayIcon),
+    ...(skin.chromas ?? []).flatMap((c) => [c.fullRender, c.displayIcon]),
+    weapon?.displayIcon,
+  ];
+  return [...new Set(all.filter(Boolean))];
 }
+export const skinIcon = (skin, weapon) => skinIcons(skin, weapon)[0] || "";
 const isDefaultSkin = (s) => /\bstandard\b|random favorite|random/i.test(s.displayName ?? "");
 
 // Skins owned for a weapon, with the highest owned level.
@@ -48,8 +51,18 @@ export function buildCharmEdit(weapon, owned) {
 }
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+// A listed URL can still 404 (broken-image X): on error, try the next candidate, then show a placeholder.
+const picture = (icons) => {
+  const list = [].concat(icons).filter(Boolean);
+  const none = () => el("div", { className: "noicon", textContent: "No image" });
+  if (!list.length) return none();
+  let i = 0;
+  const img = el("img", { src: list[0], alt: "", loading: "lazy" });
+  img.onerror = () => { i++; if (i < list.length) img.src = list[i]; else img.replaceWith(none()); };
+  return img;
+};
 const item = (icon, name, sub, on, selected) => {
-  const pic = icon ? el("img", { src: icon, alt: "", loading: "lazy" }) : el("div", { className: "noicon", textContent: "No image" });
+  const pic = picture(icon);
   const c = el("div", { className: `card tap ${selected ? "sel" : ""}`, onclick: on }, pic, el("div", { className: "name", textContent: name }));
   if (sub) c.append(el("div", { className: "price", textContent: sub }));
   return c;
@@ -73,7 +86,7 @@ export async function renderCollection(root, data, onEquip) {
     const grid = el("div", { className: "grid two" });
     for (const w of weapons.filter((x) => gunOf(x))) {
       const eq = w.skins?.find((s) => lc(s.uuid) === lc(gunOf(w).SkinID));
-      grid.append(item(eq ? skinIcon(eq, w) : w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; draw(); }));
+      grid.append(item(eq ? skinIcons(eq, w) : w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; draw(); }));
     }
     return [grid];
   }
@@ -86,7 +99,7 @@ export async function renderCollection(root, data, onEquip) {
     const grid = el("div", { className: "grid two" });
     for (const o of skins) {
       const equipped = lc(gun.SkinID) === lc(o.skin.uuid);
-      grid.append(item(skinIcon(o.skin, w), o.skin.displayName, equipped ? "Equipped" : "", () => { st.skin = o; st.chroma = null; draw(); }, equipped || st.skin?.skin.uuid === o.skin.uuid));
+      grid.append(item(skinIcons(o.skin, w), o.skin.displayName, equipped ? "Equipped" : "", () => { st.skin = o; st.chroma = null; draw(); }, equipped || st.skin?.skin.uuid === o.skin.uuid));
     }
     out.push(grid);
     if (st.skin) {

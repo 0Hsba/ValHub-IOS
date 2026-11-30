@@ -40,5 +40,16 @@ export function renderRank(root, rank) {
     resolveMap(u.mapId).then((m) => { map.textContent = m.name; });
     list.append(el("div", { className: "card row" }, map, d));
   }
-  root.append(head, el("h2", { textContent: "Recent competitive matches" }), list);
+  root.append(head);
+  if (rank.stats) {
+    const st = rank.stats;
+    const tiles = [
+      ["K/D", st.kd], ["KDA", st.kda], ["Headshot %", `${st.hs}%`], ["Win rate", `${st.winRate}%`],
+      ["ACS", st.acs], ["ADR", st.adr], ["Kills / game", st.killsPerGame], ["Deaths / game", st.deathsPerGame],
+      ["Assists / game", st.assistsPerGame], ["First kills / game", st.firstKillsPerGame],
+    ];
+    root.append(el("h2", { textContent: `Last ${st.games} competitive games` }),
+      el("div", { className: "stat-grid" }, ...tiles.map(([k, v]) => el("div", { className: "card stat" }, el("b", { textContent: v }), el("small", { textContent: k })))));
+  }
+  root.append(el("h2", { textContent: "Recent competitive matches" }), list);
 }

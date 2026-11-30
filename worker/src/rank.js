@@ -1,4 +1,5 @@
 import { pd } from "./riot.js";
+import { getMatches, computeStats } from "./matches.js";
 
 export function normalizeRank(mmr, updates) {
   const l = mmr.LatestCompetitiveUpdate ?? {};
@@ -19,5 +20,7 @@ export async function getRank(env, accountId) {
     pd(env, accountId, "/mmr/v1/players/{puuid}"),
     pd(env, accountId, "/mmr/v1/players/{puuid}/competitiveupdates?startIndex=0&endIndex=15&queue=competitive"),
   ]);
-  return normalizeRank(mmr, upd);
+  const rank = normalizeRank(mmr, upd);
+  try { rank.stats = computeStats((await getMatches(env, accountId, 10)).matches); } catch { rank.stats = null; }
+  return rank;
 }

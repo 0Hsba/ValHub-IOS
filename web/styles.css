@@ -175,3 +175,8 @@ input { padding: 14px; border: 1px solid var(--line); border-radius: 0; backgrou
 .pstat.wide { min-width: 96px; }
 @media (max-width: 380px) { .pstat.wide small { display: none; } }
 .noicon { height: 76px; display: grid; place-items: center; background: var(--deep); color: var(--mute); font: 700 22px var(--display); letter-spacing: .04em; }
+
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{display:flex;flex-direction:column;gap:2px;padding:12px 14px}
+.stat b{font-size:26px;line-height:1.1}
+.stat small{opacity:.7}

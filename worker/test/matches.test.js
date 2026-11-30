@@ -68,3 +68,22 @@ describe("matches", () => {
     expect(bad.status).toBe(404);
   });
 });
+
+import { fillNames } from "../src/matches.js";
+describe("fillNames", () => {
+  it("leaves players untouched when the lookup fails", async () => {
+    const players = [{ puuid: "a", name: null, tag: null }];
+    await fillNames({}, "acc", players).catch(() => {});
+    expect(players[0].name).toBeNull();
+  });
+});
+
+import { computeStats } from "../src/matches.js";
+describe("computeStats", () => {
+  it("averages K/D, KDA, HS% and win rate", () => {
+    const m = (won, k, d, a, head, body) => ({ won, kills: k, deaths: d, assists: a, points: 2000, firstKills: 1, shots: { head, body, leg: 0 }, rounds: [{ damage: 150 }, { damage: 50 }] });
+    const s = computeStats([m(true, 20, 10, 5, 3, 7), m(false, 10, 10, 5, 1, 9)]);
+    expect(s).toMatchObject({ games: 2, wins: 1, winRate: 50, kd: 1.5, kda: 2, hs: 20, acs: 1000, adr: 100 });
+    expect(computeStats([])).toBeNull();
+  });
+});

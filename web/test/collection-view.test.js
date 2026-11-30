@@ -40,3 +40,11 @@ describe("skinIcon", () => {
     expect(skinIcon({}, undefined)).toBe("");
   });
 });
+
+import { skinIcons } from "../collection-view.js";
+describe("skinIcons", () => {
+  it("lists every distinct candidate, weapon last", () => {
+    expect(skinIcons({ displayIcon: "a.png", levels: [{ displayIcon: "a.png" }, { displayIcon: "b.png" }], chromas: [{ fullRender: "c.png" }] }, { displayIcon: "w.png" }))
+      .toEqual(["a.png", "b.png", "c.png", "w.png"]);
+  });
+});

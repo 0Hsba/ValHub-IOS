@@ -1,4 +1,4 @@
-import { pd } from "./riot.js";
+import { pd, pdSend } from "./riot.js";
 import { getTokens } from "./riotAuth.js";
 
 export function normalizeMatch(d, puuid) {
@@ -15,10 +15,19 @@ export function normalizeMatch(d, puuid) {
       damage: (ps?.damage ?? []).reduce((a, x) => a + (x.damage ?? 0), 0),
     };
   });
+  let head = 0, body = 0, leg = 0, firstKills = 0;
+  for (const r of d.roundResults ?? []) {
+    for (const x of (r.playerStats ?? []).find((s) => s.subject === puuid)?.damage ?? []) {
+      head += x.headshots ?? 0; body += x.bodyshots ?? 0; leg += x.legshots ?? 0;
+    }
+    const first = (r.playerStats ?? []).flatMap((ps) => ps.kills ?? []).sort((a, b) => (a.roundTime ?? 0) - (b.roundTime ?? 0))[0];
+    if (first?.killer === puuid) firstKills++;
+  }
   return {
     matchId: d.matchInfo.matchId,
     mapId: d.matchInfo.mapId,
     queue: d.matchInfo.queueID,
+    shots: { head, body, leg }, firstKills,
     startedAt: d.matchInfo.gameStartMillis,
     lengthMs: d.matchInfo.gameLengthMillis,
     won: mine ? !!mine.won : null,
@@ -27,6 +36,26 @@ export function normalizeMatch(d, puuid) {
     kills: me.stats?.kills ?? 0, deaths: me.stats?.deaths ?? 0, assists: me.stats?.assists ?? 0,
     points: me.stats?.score ?? 0,
     rounds,
+  };
+}
+
+// Averages over a list of normalized matches (null when empty).
+export function computeStats(matches) {
+  if (!matches.length) return null;
+  const sum = (f) => matches.reduce((a, m) => a + f(m), 0);
+  const rounds = sum((m) => m.rounds.length) || 1;
+  const k = sum((m) => m.kills), d = sum((m) => m.deaths), a = sum((m) => m.assists);
+  const shots = sum((m) => m.shots.head + m.shots.body + m.shots.leg);
+  const wins = matches.filter((m) => m.won === true).length;
+  const r1 = (x) => Math.round(x * 10) / 10;
+  return {
+    games: matches.length, wins, winRate: Math.round((wins / matches.length) * 100),
+    kd: r1(k / Math.max(d, 1)), kda: r1((k + a) / Math.max(d, 1)),
+    killsPerGame: r1(k / matches.length), deathsPerGame: r1(d / matches.length), assistsPerGame: r1(a / matches.length),
+    hs: shots ? Math.round((sum((m) => m.shots.head) / shots) * 100) : 0,
+    acs: Math.round(sum((m) => m.points) / rounds),
+    adr: Math.round(sum((m) => m.rounds.reduce((x, r) => x + r.damage, 0)) / rounds),
+    firstKillsPerGame: r1(sum((m) => m.firstKills) / matches.length),
   };
 }
 
@@ -97,5 +126,21 @@ export function normalizeMatchDetail(d, puuid) {
 export async function getMatchDetail(env, accountId, matchId) {
   if (!UUID.test(String(matchId))) throw Object.assign(new Error("bad_request"), { status: 400 });
   const { puuid } = await getTokens(env, accountId);
-  return normalizeMatchDetail(await pd(env, accountId, `/match-details/v1/matches/${matchId}`), puuid);
+  const detail = normalizeMatchDetail(await pd(env, accountId, `/match-details/v1/matches/${matchId}`), puuid);
+  await fillNames(env, accountId, detail.players);
+  return detail;
+}
+
+// Match details often omit names: look them up by puuid. Best effort, never fails the match.
+export async function fillNames(env, accountId, players) {
+  const missing = players.filter((p) => !p.name).map((p) => p.puuid);
+  if (!missing.length) return;
+  try {
+    const list = await pdSend(env, accountId, "PUT", "/name-service/v2/players", missing);
+    const by = new Map((Array.isArray(list) ? list : []).map((n) => [n.Subject, n]));
+    for (const p of players) {
+      const n = by.get(p.puuid);
+      if (n?.GameName) { p.name = n.GameName; p.tag = n.TagLine ?? null; }
+    }
+  } catch { /* names stay hidden */ }
 }
