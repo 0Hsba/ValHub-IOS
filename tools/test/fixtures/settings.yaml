@@ -1,0 +1,14 @@
+private:
+  riot-login:
+    persist:
+      session:
+        cookies:
+          - domain: auth.riotgames.com
+            name: ssid
+            value: FAKE_SSID
+          - domain: auth.riotgames.com
+            name: clid
+            value: FAKE_CLID
+          - domain: auth.riotgames.com
+            name: tdid
+            value: FAKE_TDID

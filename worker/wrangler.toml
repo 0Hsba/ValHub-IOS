@@ -1,0 +1,9 @@
+name = "valhub"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[[kv_namespaces]]
+binding = "ACCOUNTS"
+id = "f4a8eb1ab74e4afb9fdca98e6eeedff0"
+
+# Secret : wrangler secret put ACCESS_CODE

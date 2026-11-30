@@ -1,0 +1,13 @@
+import { it, expect } from "vitest";
+import { agentsToShow } from "../agent-view.js";
+
+const agents = [{ uuid: "A1", name: "Jett" }, { uuid: "A2", name: "Sage" }, { uuid: "A3", name: "Omen" }];
+it("shows only unlocked agents (case-insensitive)", () => {
+  expect(agentsToShow(agents, ["a1", "A3"]).map((a) => a.name)).toEqual(["Jett", "Omen"]);
+});
+it("shows nobody when the unlocked list is empty (no fallback to all agents)", () => {
+  expect(agentsToShow(agents, [])).toEqual([]);
+});
+it("ignores unlocked ids that are unknown to the asset list", () => {
+  expect(agentsToShow(agents, ["a2", "zzz"]).map((a) => a.name)).toEqual(["Sage"]);
+});

@@ -1,0 +1,8 @@
+private:
+  riot-login:
+    persist:
+      session:
+        cookies:
+          - domain: auth.riotgames.com
+            name: clid
+            value: FAKE_CLID
