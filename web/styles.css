@@ -180,3 +180,17 @@ input { padding: 14px; border: 1px solid var(--line); border-radius: 0; backgrou
 .stat{display:flex;flex-direction:column;gap:2px;padding:12px 14px}
 .stat b{font-size:26px;line-height:1.1}
 .stat small{opacity:.7}
+
+.noscroll{overflow:hidden}
+.pv-back{position:fixed;inset:0;z-index:50;background:rgba(5,8,14,.82);display:flex;align-items:flex-end;justify-content:center}
+.pv-sheet{position:relative;width:100%;max-width:560px;max-height:88vh;overflow:auto;padding:18px 16px calc(24px + env(safe-area-inset-bottom));background:var(--deep,#0f1923);border-top:3px solid var(--red)}
+.pv-close{position:absolute;top:10px;right:12px;background:none;border:0;color:var(--bone,#fff);font-size:22px;padding:6px 10px}
+.pv-title{margin:0 36px 4px 0}
+.pv-media{margin:12px 0;background:var(--steel,#1c2733);display:flex;align-items:center;justify-content:center;min-height:160px}
+.pv-img{width:100%;max-height:300px;object-fit:contain}
+.pv-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pv-chip{background:var(--steel,#1c2733);color:var(--bone,#fff);border:1px solid #33414f;padding:8px 12px}
+.pv-sheet h3{margin:14px 0 8px;font-size:14px;opacity:.75}
+.pv-sheet .swatch{width:42px;height:42px;cursor:pointer}
+.agent-icon.empty{background:var(--steel,#1c2733)}
+.prow.pending{opacity:.75}

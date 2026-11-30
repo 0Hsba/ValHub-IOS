@@ -1,4 +1,5 @@
 import { resolveItem, kindOfItemType } from "./assets.js";
+import { previewSkin, previewItem } from "./preview.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -31,9 +32,10 @@ export function resolveBundle(id) {
 
 const fmt = (n) => Number(n).toLocaleString("en-US");
 
-function card(info, priceHtml, tag, sub) {
+function card(info, priceHtml, tag, sub, onOpen) {
   const el = document.createElement("div");
-  el.className = "card";
+  el.className = "card tap";
+  if (onOpen) el.onclick = () => info.then((i) => onOpen(i));
   const img = document.createElement("img");
   img.alt = ""; img.loading = "lazy";
   const name = document.createElement("div"); name.className = "name";
@@ -55,18 +57,19 @@ export function renderShop(root, shop, tab) {
   root.replaceChildren();
   const list = document.createElement("div");
   list.className = tab === "bundles" ? "grid" : "grid two";
-  if (tab === "daily") shop.daily.forEach((o) => list.append(card(resolveSkin(o.offerId), `<span class="vp">${fmt(o.cost)}</span>`)));
-  if (tab === "bundles") shop.bundles.forEach((b) => list.append(card(resolveBundle(b.id), `Featured bundle · ${formatCountdown(b.endsInSeconds)}`)));
+  if (tab === "daily") shop.daily.forEach((o) => { const p = `<span class="vp">${fmt(o.cost)}</span>`; list.append(card(resolveSkin(o.offerId), p, null, null, (i) => previewSkin(o.offerId, i.name, p))); });
+  if (tab === "bundles") shop.bundles.forEach((b) => list.append(card(resolveBundle(b.id), `Featured bundle · ${formatCountdown(b.endsInSeconds)}`, null, null, (i) => previewItem({ ...i, big: i.icon, label: "Bundle" }, `Ends in ${formatCountdown(b.endsInSeconds)}`))));
   if (tab === "night" && shop.nightMarket) {
-    shop.nightMarket.forEach((o) => list.append(card(resolveSkin(o.offerId),
-      `<s>${fmt(o.cost)}</s> <span class="vp">${fmt(o.discountedCost)}</span>`, `-${o.discountPercent}%`)));
+    shop.nightMarket.forEach((o) => { const p = `<s>${fmt(o.cost)}</s> <span class="vp">${fmt(o.discountedCost)}</span>`;
+      list.append(card(resolveSkin(o.offerId), p, `-${o.discountPercent}%`, null, (i) => previewSkin(o.offerId, i.name, p))); });
   }
   if (tab === "accessories") {
     if (!shop.accessories?.length) { root.append(Object.assign(document.createElement("div"), { className: "notice", textContent: "No accessory offers right now." })); return; }
     shop.accessories.forEach((a) => {
       const info = resolveItem(kindOfItemType(a.itemTypeId), a.itemId);
       list.append(card(info, `<span class="kc">${fmt(a.cost)}</span>`, null,
-        (n) => info.then((i) => { n.textContent = a.quantity > 1 ? `${i.label} ×${a.quantity}` : i.label; })));
+        (n) => info.then((i) => { n.textContent = a.quantity > 1 ? `${i.label} ×${a.quantity}` : i.label; }),
+        (i) => previewItem(i, `<span class="kc">${fmt(a.cost)}</span>`)));
     });
   }
   root.append(list);

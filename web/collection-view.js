@@ -5,6 +5,7 @@ const lc = (x) => String(x).toLowerCase();
 // Many skins have no top-level icon in valorant-api: fall back to a level, then a variant, then the weapon.
 export function skinIcons(skin, weapon) {
   const all = [
+    isDefaultSkin(skin) ? weapon?.displayIcon : null,
     skin.displayIcon,
     ...(skin.levels ?? []).map((l) => l.displayIcon),
     ...(skin.chromas ?? []).flatMap((c) => [c.fullRender, c.displayIcon]),

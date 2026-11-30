@@ -64,3 +64,34 @@ describe("pregame", () => {
     expect(r.status).toBe(502);
   });
 });
+
+import { normalizeMmr } from "../src/players.js";
+import { normalizeCoregame } from "../src/pregame.js";
+describe("players", () => {
+  it("normalizeMmr gives rank, RR, peak and season win rate", () => {
+    const r = normalizeMmr({ LatestCompetitiveUpdate: { SeasonID: "s2", TierAfterUpdate: 14, RankedRatingAfterUpdate: 40 },
+      QueueSkills: { competitive: { SeasonalInfoBySeasonID: { s1: { Rank: 18 }, s2: { Rank: 14, NumberOfGames: 20, NumberOfWins: 11 } } } } });
+    expect(r).toEqual({ tier: 14, rr: 40, peak: 18, games: 20, wins: 11, winRate: 55 });
+    expect(normalizeMmr({}).tier).toBe(0);
+  });
+  it("normalizeCoregame lists both teams and hides level when requested", () => {
+    const n = normalizeCoregame({ MatchID: "m", MapID: "x", Players: [
+      { Subject: "ME", TeamID: "Blue", CharacterID: "a", PlayerIdentity: { AccountLevel: 50 } },
+      { Subject: "E", TeamID: "Red", CharacterID: "b", PlayerIdentity: { HideAccountLevel: true, AccountLevel: 9, Incognito: true } } ] }, "ME");
+    expect(n.myTeamId).toBe("Blue");
+    expect(n.rawPlayers[0]).toMatchObject({ isMe: true, level: 50, teamId: "Blue" });
+    expect(n.rawPlayers[1]).toMatchObject({ level: null, incognito: true });
+  });
+  it("GET /pregame is in-game when the core game exists", async () => {
+    const e = await acct();
+    vi.stubGlobal("fetch", riotMock((u, j) => {
+      if (u.includes("/pregame/v1/players/PUUID")) return new Response("{}", { status: 404 });
+      if (u.includes("/core-game/v1/players/PUUID")) return j({ MatchID: MATCH });
+      if (u.includes(`/core-game/v1/matches/${MATCH}`)) return j({ MatchID: MATCH, MapID: "x", Players: [{ Subject: "PUUID", TeamID: "Blue", CharacterID: AGENT }] });
+      return new Response("", { status: 500 });
+    }));
+    const b = await (await call(e, "/pregame")).json();
+    expect(b).toMatchObject({ state: "ingame", myTeamId: "Blue" });
+    expect(b.players[0]).toMatchObject({ puuid: "PUUID", agentId: AGENT, isMe: true, tier: 0 });
+  });
+});

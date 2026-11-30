@@ -1,4 +1,4 @@
-import { getAgentList, resolveMap } from "./assets.js";
+import { getAgentList, resolveMap, resolveTier, resolveAgent } from "./assets.js";
 
 const lc = (x) => String(x).toLowerCase();
 
@@ -10,10 +10,46 @@ export function agentsToShow(agents, owned) {
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
+// Lock-in only opens once every teammate has picked: the picks are then visible to the whole team.
+export function lockState(st) {
+  const team = st.players ?? [];
+  const picked = team.filter((p) => p.agentId).length;
+  return { ready: team.length > 0 && picked === team.length, picked, total: team.length };
+}
+
+function playerRow(p) {
+  const agent = el("img", { alt: "", className: "agent-icon" });
+  const agentName = el("span");
+  const rank = el("img", { alt: "", className: "rank-icon" });
+  if (p.agentId) resolveAgent(p.agentId).then((a) => { agent.src = a.icon; agent.alt = a.name; agentName.textContent = a.name; });
+  else { agent.className = "agent-icon empty"; agentName.textContent = "Picking…"; }
+  if (p.tier) resolveTier(p.tier).then((t) => { rank.src = t.icon; rank.alt = t.name; }); else rank.hidden = true;
+  const peak = el("small");
+  if (p.peak) resolveTier(p.peak).then((t) => { peak.textContent = `Peak ${t.name}`; });
+  const who = p.name ? `${p.name}#${p.tag ?? ""}` : p.incognito ? "Incognito" : "Unknown player";
+  return el("div", { className: `prow ${p.isMe ? "me" : ""}` },
+    agent,
+    el("div", { className: "pname" }, el("div", { className: "name", textContent: who }), el("div", { className: "price" }, agentName, rank)),
+    el("div", { className: "pstat" }, el("b", { textContent: p.tier ? `${p.rr} RR` : "Unranked" }), peak),
+    el("div", { className: "pstat wide" }, el("b", { textContent: p.winRate == null ? "–" : `${p.winRate}% WR` }),
+      el("small", { textContent: `${p.games ?? 0} games${p.level ? ` · Lvl ${p.level}` : ""}` })));
+}
+
+function team(title, players) {
+  return [el("h2", { textContent: title }), el("div", { className: "board" }, ...players.map(playerRow))];
+}
+
 // act(action: "select"|"lock", agentId, matchId)
 export async function renderAgent(root, st, act) {
   if (st.state === "idle") {
     root.replaceChildren(el("div", { className: "notice", textContent: "Not in agent select. This page updates by itself as soon as you enter agent select." }));
+    return;
+  }
+  if (st.state === "ingame") {
+    const mapEl = el("span");
+    resolveMap(st.mapId).then((m) => { mapEl.textContent = m.name; });
+    const mine = st.players.filter((p) => p.teamId === st.myTeamId), enemy = st.players.filter((p) => p.teamId !== st.myTeamId);
+    root.replaceChildren(el("p", { className: "timer" }, "In game · ", mapEl), ...team("Your team", mine), ...team("Enemy team", enemy));
     return;
   }
   const agents = await getAgentList();
@@ -24,13 +60,7 @@ export async function renderAgent(root, st, act) {
   const parts = [el("p", { className: "timer" }, "Agent select · ", mapName)];
 
   if (st.locked) parts.push(el("div", { className: "notice", textContent: `Agent locked: ${mine?.name ?? "?"}` }));
-  const allies = el("div", { className: "rounds" }, ...st.allies.map((a) => {
-    const info = a.agentId ? byId.get(lc(a.agentId)) : null;
-    return info
-      ? el("img", { className: `swatch ${a.locked ? "on" : ""}`, src: info.icon, alt: info.name })
-      : el("span", { className: "swatch empty" });
-  }));
-  parts.push(allies);
+  parts.push(...team("Your team", st.players ?? []));
 
   const shown = agentsToShow(agents, st.owned);
   if (!agents.length) parts.push(el("div", { className: "notice", textContent: "Couldn't load the agent list (valorant-api.com). Check your connection and reload." }));
@@ -45,8 +75,11 @@ export async function renderAgent(root, st, act) {
   parts.push(grid);
 
   if (mine && !st.locked) {
-    parts.push(el("button", { className: "primary lockbar", textContent: `Lock in ${mine.name}`,
-      onclick: () => { if (confirm(`Lock in ${mine.name}? This is final for this match.`)) act("lock", st.myAgent, st.matchId); } }));
+    const ls = lockState(st);
+    const btn = el("button", { className: "primary lockbar", disabled: !ls.ready,
+      textContent: ls.ready ? `Lock in ${mine.name}` : `Waiting for teammates to pick (${ls.picked}/${ls.total})`,
+      onclick: () => { if (confirm(`Lock in ${mine.name}? This is final for this match.`)) act("lock", st.myAgent, st.matchId); } });
+    parts.push(btn);
   }
   root.classList.toggle("still", root.dataset.drawn === "1");
   root.dataset.drawn = "1";

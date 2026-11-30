@@ -11,3 +11,10 @@ it("shows nobody when the unlocked list is empty (no fallback to all agents)", (
 it("ignores unlocked ids that are unknown to the asset list", () => {
   expect(agentsToShow(agents, ["a2", "zzz"]).map((a) => a.name)).toEqual(["Sage"]);
 });
+
+import { lockState } from "../agent-view.js";
+it("lock opens only when every teammate has picked an agent", () => {
+  expect(lockState({ players: [{ agentId: "a" }, { agentId: null }] })).toEqual({ ready: false, picked: 1, total: 2 });
+  expect(lockState({ players: [{ agentId: "a" }, { agentId: "b" }] }).ready).toBe(true);
+  expect(lockState({ players: [] }).ready).toBe(false);
+});

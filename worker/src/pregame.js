@@ -1,5 +1,6 @@
 import { pd, glz, upstreamError } from "./riot.js";
 import { getTokens } from "./riotAuth.js";
+import { enrichPlayers } from "./players.js";
 
 const AGENT_TYPE = "01bb38e1-da47-4e6a-9b3d-945fe4655707";
 // The 5 starter agents are free and never listed in entitlements.
@@ -18,20 +19,49 @@ export function normalizePregame(match, puuid, owned) {
     locked: me?.CharacterSelectionState === "locked",
     allies: players.filter((p) => p.Subject !== puuid).map((p) => ({ agentId: p.CharacterID || null, locked: p.CharacterSelectionState === "locked" })),
     owned,
+    rawPlayers: players.map((p) => ({
+      puuid: p.Subject, agentId: p.CharacterID || null, locked: p.CharacterSelectionState === "locked",
+      incognito: !!p.PlayerIdentity?.Incognito, level: p.PlayerIdentity?.HideAccountLevel ? null : p.PlayerIdentity?.AccountLevel ?? null,
+      isMe: p.Subject === puuid,
+    })),
+  };
+}
+
+// Everyone in a running game (both teams are visible there).
+export function normalizeCoregame(match, puuid) {
+  const players = match.Players ?? [];
+  const me = players.find((p) => p.Subject === puuid);
+  return {
+    matchId: match.MatchID, mapId: match.MapID, myTeamId: me?.TeamID ?? null,
+    rawPlayers: players.map((p) => ({
+      puuid: p.Subject, teamId: p.TeamID, agentId: p.CharacterID || null, locked: true,
+      incognito: !!p.PlayerIdentity?.Incognito, level: p.PlayerIdentity?.HideAccountLevel ? null : p.PlayerIdentity?.AccountLevel ?? null,
+      isMe: p.Subject === puuid,
+    })),
   };
 }
 
 export async function getPregame(env, accountId) {
   const t = await getTokens(env, accountId);
   const p = await glz(env, accountId, "GET", "/pregame/v1/players/{puuid}");
-  if (p.status === 404) return { state: "idle" };
+  if (p.status === 404) return getIngame(env, accountId, t.puuid);
   if (!p.ok) throw upstream(p.status);
   const [m, own] = await Promise.all([
     glz(env, accountId, "GET", `/pregame/v1/matches/${p.json.MatchID}`),
     pd(env, accountId, `/store/v1/entitlements/{puuid}/${AGENT_TYPE}`),
   ]);
   if (!m.ok) throw upstream(m.status);
-  return { state: "select", ...normalizePregame(m.json, t.puuid, [...new Set([...STARTERS, ...(own.Entitlements ?? []).map((e) => e.ItemID)])]) };
+  const { rawPlayers, ...rest } = normalizePregame(m.json, t.puuid, [...new Set([...STARTERS, ...(own.Entitlements ?? []).map((e) => e.ItemID)])]);
+  return { state: "select", ...rest, players: await enrichPlayers(env, accountId, rawPlayers) };
+}
+
+async function getIngame(env, accountId, puuid) {
+  const c = await glz(env, accountId, "GET", "/core-game/v1/players/{puuid}");
+  if (!c.ok || !c.json.MatchID) return { state: "idle" };
+  const m = await glz(env, accountId, "GET", `/core-game/v1/matches/${c.json.MatchID}`);
+  if (!m.ok) return { state: "idle" };
+  const { rawPlayers, ...rest } = normalizeCoregame(m.json, puuid);
+  return { state: "ingame", ...rest, players: await enrichPlayers(env, accountId, rawPlayers) };
 }
 
 // action : "select" | "lock"

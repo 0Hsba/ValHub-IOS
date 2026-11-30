@@ -60,7 +60,7 @@ export function resolveItem(kind, id) {
       .then((j) => {
         const d = j.data;
         if (!d) return fallback;
-        return { name: d.displayName ?? d.titleText ?? fallback.name, icon: d.displayIcon ?? d.fullTransparentIcon ?? d.smallArt ?? "", label: def.label };
+        return { name: d.displayName ?? d.titleText ?? fallback.name, icon: d.displayIcon ?? d.fullTransparentIcon ?? d.smallArt ?? "", big: d.largeArt ?? d.fullTransparentIcon ?? d.animationGif ?? d.displayIcon ?? d.smallArt ?? "", video: d.streamedVideo ?? "", label: def.label };
       })
       .catch(() => fallback));
   }
