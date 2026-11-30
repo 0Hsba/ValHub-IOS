@@ -194,3 +194,4 @@ input { padding: 14px; border: 1px solid var(--line); border-radius: 0; backgrou
 .pv-sheet .swatch{width:42px;height:42px;cursor:pointer}
 .agent-icon.empty{background:var(--steel,#1c2733)}
 .prow.pending{opacity:.75}
+.prow .pform{grid-column:1/-1;font-size:12px;color:var(--mute);padding-top:2px}

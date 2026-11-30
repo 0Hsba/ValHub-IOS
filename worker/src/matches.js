@@ -144,3 +144,12 @@ export async function fillNames(env, accountId, players) {
     }
   } catch { /* names stay hidden */ }
 }
+
+// Recent competitive form of any player (K/D, KDA, HS%...), from their last few games.
+export async function getPlayerStats(env, accountId, puuid) {
+  if (!UUID.test(String(puuid))) throw Object.assign(new Error("bad_request"), { status: 400 });
+  const hist = await pd(env, accountId, `/match-history/v1/history/${puuid}?startIndex=0&endIndex=5&queue=competitive`);
+  const settled = await Promise.allSettled((hist.History ?? []).map((h) => pd(env, accountId, `/match-details/v1/matches/${h.MatchID}`)));
+  const matches = settled.filter((x) => x.status === "fulfilled").map((x) => normalizeMatch(x.value, puuid)).filter(Boolean);
+  return { stats: computeStats(matches) };
+}

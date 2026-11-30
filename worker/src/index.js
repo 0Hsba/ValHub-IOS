@@ -2,7 +2,7 @@ import { saveAccount, listAccounts, listAccountSummaries, deleteAccount } from "
 import { SessionExpired, forgetTokens } from "./riotAuth.js";
 import { getShop } from "./shop.js";
 import { getRank } from "./rank.js";
-import { getMatches, getMatchDetail } from "./matches.js";
+import { getMatches, getMatchDetail, getPlayerStats } from "./matches.js";
 import { getContracts } from "./contracts.js";
 import { getCollection, equip } from "./collection.js";
 import { getPregame, pickAgent } from "./pregame.js";
@@ -64,6 +64,9 @@ export default {
         const edit = await request.json();
         if (typeof edit?.weaponId !== "string" || !["skin", "charm", "charmRemove"].includes(edit.kind)) return json({ error: "bad_request" }, 400);
         return json(await equip(env, url.searchParams.get("account") ?? "main", edit));
+      }
+      if (request.method === "GET" && (m = url.pathname.match(/^\/player-stats\/([0-9a-f-]{36})$/i))) {
+        return json(await getPlayerStats(env, url.searchParams.get("account") ?? "main", m[1]));
       }
       if (request.method === "GET" && url.pathname === "/pregame") {
         return json(await getPregame(env, url.searchParams.get("account") ?? "main"));

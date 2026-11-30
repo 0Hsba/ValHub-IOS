@@ -18,3 +18,9 @@ it("lock opens only when every teammate has picked an agent", () => {
   expect(lockState({ players: [{ agentId: "a" }, { agentId: "b" }] }).ready).toBe(true);
   expect(lockState({ players: [] }).ready).toBe(false);
 });
+
+import { formatForm } from "../agent-view.js";
+it("formats recent form and tolerates no data", () => {
+  expect(formatForm({ kd: 1.2, kda: 1.8, hs: 24, games: 5 })).toBe("K/D 1.2 · KDA 1.8 · HS 24% · last 5");
+  expect(formatForm(null)).toBe("");
+});

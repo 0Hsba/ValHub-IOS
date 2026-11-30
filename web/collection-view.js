@@ -9,6 +9,7 @@ export function skinIcons(skin, weapon) {
     skin.displayIcon,
     ...(skin.levels ?? []).map((l) => l.displayIcon),
     ...(skin.chromas ?? []).flatMap((c) => [c.fullRender, c.displayIcon]),
+    ...(skin.chromas ?? []).map((c) => c.swatch),
     weapon?.displayIcon,
   ];
   return [...new Set(all.filter(Boolean))];

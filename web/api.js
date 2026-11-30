@@ -39,6 +39,7 @@ export const getContracts = (accountId = getAccountId()) => request("/contracts"
 export const getCollection = (accountId = getAccountId()) => request("/collection", accountId);
 export const equip = async (edit, accountId = getAccountId()) =>
   (await request("/loadout/equip", accountId, { method: "POST", body: JSON.stringify(edit), headers: { "Content-Type": "application/json" } })).loadout;
+export const getPlayerStats = (puuid, accountId = getAccountId()) => request(`/player-stats/${encodeURIComponent(puuid)}`, accountId);
 export const getPregame = (accountId = getAccountId()) => request("/pregame", accountId);
 export const pickAgent = (action, matchId, agentId, accountId = getAccountId()) =>
   request(`/pregame/${action}`, accountId, { method: "POST", body: JSON.stringify({ matchId, agentId }), headers: { "Content-Type": "application/json" } });

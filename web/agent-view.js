@@ -1,3 +1,4 @@
+import { getPlayerStats } from "./api.js";
 import { getAgentList, resolveMap, resolveTier, resolveAgent } from "./assets.js";
 
 const lc = (x) => String(x).toLowerCase();
@@ -17,6 +18,13 @@ export function lockState(st) {
   return { ready: team.length > 0 && picked === team.length, picked, total: team.length };
 }
 
+const statsCache = new Map();
+const recentStats = (puuid) => {
+  if (!statsCache.has(puuid)) statsCache.set(puuid, getPlayerStats(puuid).then((r) => r.stats).catch(() => { statsCache.delete(puuid); return null; }));
+  return statsCache.get(puuid);
+};
+export const formatForm = (s) => (s ? `K/D ${s.kd} · KDA ${s.kda} · HS ${s.hs}% · last ${s.games}` : "");
+
 function playerRow(p) {
   const agent = el("img", { alt: "", className: "agent-icon" });
   const agentName = el("span");
@@ -27,12 +35,16 @@ function playerRow(p) {
   const peak = el("small");
   if (p.peak) resolveTier(p.peak).then((t) => { peak.textContent = `Peak ${t.name}`; });
   const who = p.name ? `${p.name}#${p.tag ?? ""}` : p.incognito ? "Incognito" : "Unknown player";
-  return el("div", { className: `prow ${p.isMe ? "me" : ""}` },
+  const form = el("div", { className: "pform", textContent: "…" });
+  recentStats(p.puuid).then((s) => { form.textContent = formatForm(s) || "No recent ranked games"; });
+  const row = el("div", { className: `prow ${p.isMe ? "me" : ""}` },
     agent,
     el("div", { className: "pname" }, el("div", { className: "name", textContent: who }), el("div", { className: "price" }, agentName, rank)),
     el("div", { className: "pstat" }, el("b", { textContent: p.tier ? `${p.rr} RR` : "Unranked" }), peak),
     el("div", { className: "pstat wide" }, el("b", { textContent: p.winRate == null ? "–" : `${p.winRate}% WR` }),
-      el("small", { textContent: `${p.games ?? 0} games${p.level ? ` · Lvl ${p.level}` : ""}` })));
+      el("small", { textContent: `${p.games ?? 0} games${p.level ? ` · Lvl ${p.level}` : ""}` })),
+    form);
+  return row;
 }
 
 function team(title, players) {

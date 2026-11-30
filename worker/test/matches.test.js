@@ -87,3 +87,8 @@ describe("computeStats", () => {
     expect(computeStats([])).toBeNull();
   });
 });
+
+import { getPlayerStats } from "../src/matches.js";
+it("getPlayerStats rejects a malformed puuid", async () => {
+  await expect(getPlayerStats({}, "a", "nope")).rejects.toMatchObject({ status: 400 });
+});
