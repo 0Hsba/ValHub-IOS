@@ -1,6 +1,15 @@
 import { getWeapons, getBuddies } from "./assets.js";
 
 const lc = (x) => String(x).toLowerCase();
+
+// Many skins have no top-level icon in valorant-api: fall back to a level, then a variant, then the weapon.
+export function skinIcon(skin, weapon) {
+  return skin.displayIcon
+    || skin.levels?.find((l) => l.displayIcon)?.displayIcon
+    || skin.chromas?.find((c) => c.fullRender)?.fullRender
+    || skin.chromas?.find((c) => c.displayIcon)?.displayIcon
+    || weapon?.displayIcon || "";
+}
 const isDefaultSkin = (s) => /\bstandard\b|random favorite|random/i.test(s.displayName ?? "");
 
 // Skins owned for a weapon, with the highest owned level.
@@ -40,8 +49,8 @@ export function buildCharmEdit(weapon, owned) {
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 const item = (icon, name, sub, on, selected) => {
-  const c = el("div", { className: `card tap ${selected ? "sel" : ""}`, onclick: on },
-    el("img", { src: icon ?? "", alt: "", loading: "lazy" }), el("div", { className: "name", textContent: name }));
+  const pic = icon ? el("img", { src: icon, alt: "", loading: "lazy" }) : el("div", { className: "noicon", textContent: "No image" });
+  const c = el("div", { className: `card tap ${selected ? "sel" : ""}`, onclick: on }, pic, el("div", { className: "name", textContent: name }));
   if (sub) c.append(el("div", { className: "price", textContent: sub }));
   return c;
 };
@@ -64,7 +73,7 @@ export async function renderCollection(root, data, onEquip) {
     const grid = el("div", { className: "grid two" });
     for (const w of weapons.filter((x) => gunOf(x))) {
       const eq = w.skins?.find((s) => lc(s.uuid) === lc(gunOf(w).SkinID));
-      grid.append(item(eq?.displayIcon ?? w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; draw(); }));
+      grid.append(item(eq ? skinIcon(eq, w) : w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; draw(); }));
     }
     return [grid];
   }
@@ -77,7 +86,7 @@ export async function renderCollection(root, data, onEquip) {
     const grid = el("div", { className: "grid two" });
     for (const o of skins) {
       const equipped = lc(gun.SkinID) === lc(o.skin.uuid);
-      grid.append(item(o.skin.displayIcon, o.skin.displayName, equipped ? "Equipped" : "", () => { st.skin = o; st.chroma = null; draw(); }, equipped || st.skin?.skin.uuid === o.skin.uuid));
+      grid.append(item(skinIcon(o.skin, w), o.skin.displayName, equipped ? "Equipped" : "", () => { st.skin = o; st.chroma = null; draw(); }, equipped || st.skin?.skin.uuid === o.skin.uuid));
     }
     out.push(grid);
     if (st.skin) {

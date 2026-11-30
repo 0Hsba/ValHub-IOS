@@ -27,3 +27,16 @@ describe("collection view logic", () => {
     expect(buildCharmEdit(weapon, r[0])).toEqual({ kind: "charm", weaponId: "W1", charmId: "B1", charmLevelId: "BL1", charmInstanceId: "i1" });
   });
 });
+
+import { skinIcon } from "../collection-view.js";
+describe("skinIcon", () => {
+  it("falls back from skin to level to variant to weapon", () => {
+    const w = { displayIcon: "weapon.png" };
+    expect(skinIcon({ displayIcon: "skin.png" }, w)).toBe("skin.png");
+    expect(skinIcon({ displayIcon: null, levels: [{ displayIcon: null }, { displayIcon: "lvl.png" }] }, w)).toBe("lvl.png");
+    expect(skinIcon({ levels: [{}], chromas: [{ fullRender: "full.png" }] }, w)).toBe("full.png");
+    expect(skinIcon({ chromas: [{ displayIcon: "chroma.png" }] }, w)).toBe("chroma.png");
+    expect(skinIcon({}, w)).toBe("weapon.png");
+    expect(skinIcon({}, undefined)).toBe("");
+  });
+});
