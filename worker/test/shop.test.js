@@ -72,3 +72,25 @@ describe("GET /shop", () => {
     expect((await r.json()).daily).toHaveLength(4);
   });
 });
+
+import { normalizeOffers } from "../src/prices.js";
+describe("prices", () => {
+  it("keeps only VP offers, keyed by the reward item id (lowercase)", () => {
+    const VPID = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741";
+    expect(normalizeOffers({ Offers: [
+      { OfferID: "O1", Cost: { [VPID]: 1775 }, Rewards: [{ ItemID: "ABC" }] },
+      { OfferID: "O2", Cost: { other: 5 }, Rewards: [{ ItemID: "X" }] },
+      { OfferID: "O3", Cost: { [VPID]: 875 } } ] })).toEqual({ abc: 1775, o3: 875 });
+  });
+});
+
+import { mergeShopDay } from "../src/history.js";
+describe("shop history", () => {
+  it("keeps one entry per day, newest first, and ignores empty shops", () => {
+    let l = mergeShopDay([], "2026-12-01", ["a", "b"]);
+    l = mergeShopDay(l, "2026-12-02", ["c"]);
+    l = mergeShopDay(l, "2026-12-02", ["c", "d"]);
+    expect(l).toEqual([{ day: "2026-12-02", offers: ["c", "d"] }, { day: "2026-12-01", offers: ["a", "b"] }]);
+    expect(mergeShopDay(l, "2026-12-03", [])).toBe(l);
+  });
+});

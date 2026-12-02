@@ -16,7 +16,7 @@ describe("rank", () => {
     expect(r.updates[0]).toMatchObject({ matchId: "m1", rrEarned: -18 });
   });
   it("unrated player gives tier 0 and no updates", () => {
-    expect(normalizeRank({}, {})).toEqual({ tier: 0, rr: 0, lastChange: 0, updates: [] });
+    expect(normalizeRank({}, {})).toEqual({ tier: 0, rr: 0, lastChange: 0, seasons: [], updates: [] });
   });
   it("GET /rank returns normalized rank", async () => {
     const e = env(); await saveAccount(e, "main", { cookies: { ssid: "s" }, region: "eu", shard: "eu" });

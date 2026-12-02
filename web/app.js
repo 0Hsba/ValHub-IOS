@@ -1,5 +1,5 @@
 import {
-  getShop, getRank, getMatches, getMatchDetail, getContracts, getCollection, equip, getPregame, pickAgent, getAccounts,
+  getShop, getRank, getMatches, getPrices, getMatchDetail, getContracts, getCollection, equip, getPregame, pickAgent, getAccounts,
   getAccessCode, setAccessCode, getAccountId, setAccountId, ApiError,
 } from "./api.js";
 import { renderShop, formatCountdown } from "./shop-view.js";
@@ -9,9 +9,12 @@ import { renderPass } from "./pass-view.js";
 import { renderCollection } from "./collection-view.js";
 import { renderAgent } from "./agent-view.js";
 import { withCache } from "./cache.js";
+import { renderToday } from "./today-view.js";
+import { applyTheme } from "./prefs.js";
+applyTheme();
 
 const root = document.getElementById("app");
-const state = { section: "shop", tab: "daily", shop: null, fetchedAt: 0, offline: false, accounts: [] };
+const state = { section: "today", tab: "daily", shop: null, fetchedAt: 0, offline: false, accounts: [] };
 let reloading = false;
 let poll = null;
 
@@ -27,7 +30,9 @@ const title = () => el("h1", { innerHTML: '<i class="mark"></i>ValHub' });
 const notice = (text) => el("div", { className: "notice", textContent: text });
 const cached = (key, fn) => withCache(`cache:${getAccountId()}:${key}`, fn);
 
+const QUEUE_TABS = [["competitive", "Ranked"], ["unrated", "Unrated"], ["swiftplay", "Swiftplay"], ["spikerush", "Spike Rush"], ["deathmatch", "Deathmatch"]];
 const NAV = [
+  ["today", "Today", '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'],
   ["shop", "Shop", '<path d="M5 8h14l-1 12H6L5 8z"/><path d="M9 8a3 3 0 016 0"/>'],
   ["rank", "Rank", '<path d="M6 14l6-6 6 6"/><path d="M6 20l6-6 6 6"/>'],
   ["matches", "Matches", '<path d="M4 6h16M4 12h16M4 18h10"/>'],
@@ -50,7 +55,7 @@ function setNav(section) {
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   }
 }
-const topbar = () => el("header", { className: "top" }, title(), accountPicker());
+const topbar = () => el("header", { className: "top" }, title(), el("div", { className: "pv-row", style: "flex-wrap:nowrap" }, accountPicker(), el("button", { className: "refresh", textContent: "↻", ariaLabel: "Refresh", onclick: () => go(state.section) })));
 
 function showCodeScreen(msg) {
   document.body.classList.add("auth");
@@ -95,11 +100,11 @@ function currentEnds() {
     : state.tab === "bundles" ? Math.max(...s.bundles.map((b) => b.endsInSeconds), 0) : s.dailyEndsInSeconds;
 }
 
-const HERO = { daily: "Shop refreshes in", bundles: "Featured bundle ends in", night: "Night market ends in", accessories: "Accessory shop refreshes in" };
+const HERO = { daily: "Shop refreshes in", bundles: "Featured bundle ends in", night: "Night market ends in", accessories: "Accessory shop refreshes in", wishlist: "Shop refreshes in", history: "Shop refreshes in" };
 
 function shopView() {
   const s = state.shop;
-  const tabs = [["daily", "Daily"], ["bundles", "Bundles"], ...(s.nightMarket ? [["night", "Night"]] : []), ["accessories", "Accessories"]];
+  const tabs = [["daily", "Daily"], ["bundles", "Bundles"], ...(s.nightMarket ? [["night", "Night"]] : []), ["accessories", "Accessories"], ["wishlist", "Wishlist"], ["history", "History"]];
   if (!tabs.some(([k]) => k === state.tab)) state.tab = "daily";
   const idx = () => tabs.findIndex(([k]) => k === state.tab);
   const body = el("div");
@@ -152,24 +157,40 @@ async function go(section) {
       const r = await cached("shop", getShop);
       state.shop = r.data; state.fetchedAt = r.at; state.offline = r.offline;
       shopView();
+    } else if (section === "today") {
+      state.offline = false;
+      shell(notice("Loading…"));
+      const [rank, matches, shop] = await Promise.all([cached("rank", getRank), cached("matches", getMatches), cached("shop", getShop)].map((p) => p.then((r) => r.data).catch(() => null)));
+      const body = el("div"); shell(body); await renderToday(body, { rank, matches, shop, accounts: state.accounts, currentId: getAccountId(), loadRank: (id) => getRank(id) });
     } else if (section === "rank") await readOnly("rank", getRank, renderRank);
-    else if (section === "matches") await readOnly("matches", getMatches, (body, data) => renderMatches(body, data, (id) => cached(`match:${id}`, () => getMatchDetail(id)).then((r) => r.data)));
+    else if (section === "matches") {
+      const q = state.queue ?? "competitive";
+      await readOnly(`matches:${q}`, () => getMatches(getAccountId(), 10, q), (body, data) => {
+        const chips = el("div", { className: "pv-row", style: "margin-bottom:10px" }, ...QUEUE_TABS.map(([k, t]) =>
+          el("button", { className: `pv-chip ${q === k ? "on" : ""}`, textContent: t, onclick: () => { state.queue = k; go("matches"); } })));
+        const list = el("div");
+        body.append(chips, list);
+        return renderMatches(list, data, (id) => cached(`match:${id}`, () => getMatchDetail(id)).then((r) => r.data));
+      });
+    }
     else if (section === "pass") await readOnly("pass", getContracts, renderPass);
     else if (section === "skins") {
       state.offline = false;
       shell(notice("Loading…"));
-      const data = await getCollection();
+      const [data, prices] = await Promise.all([getCollection(), getPrices().then((r) => r.prices).catch(() => null)]);
+      data.prices = prices;
       const body = el("div"); shell(body); await renderCollection(body, data, equip);
     } else if (section === "agent") {
       state.offline = false;
       const body = el("div"); shell(body);
       let sig = "";
+      const hints = await cached("rank", getRank).then((r) => r.data).catch(() => null);
       const refresh = async () => {
         if (state.section !== "agent") return;
         try {
           const st = await getPregame();
           const s = JSON.stringify(st);
-          if (s !== sig) { sig = s; await renderAgent(body, st, act); }
+          if (s !== sig) { sig = s; await renderAgent(body, st, act, hints); }
         } catch (e) { clearInterval(poll); showError(e, () => go("agent")); }
       };
       const act = async (action, agentId, matchId) => {
@@ -193,6 +214,6 @@ async function start() {
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return showCodeScreen("Wrong access code.");
   }
-  go("shop");
+  go("today");
 }
 start();

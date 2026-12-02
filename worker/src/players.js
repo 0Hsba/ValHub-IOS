@@ -26,7 +26,7 @@ async function rankOf(env, accountId, puuid) {
   return data;
 }
 
-async function namesOf(env, accountId, puuids) {
+export async function namesOf(env, accountId, puuids) {
   try {
     const list = await pdSend(env, accountId, "PUT", "/name-service/v2/players", puuids);
     return new Map((Array.isArray(list) ? list : []).map((n) => [n.Subject, n]));

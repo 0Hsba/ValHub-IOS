@@ -1,4 +1,5 @@
 import { getPlayerStats } from "./api.js";
+import { shownName } from "./prefs.js";
 import { getAgentList, resolveMap, resolveTier, resolveAgent } from "./assets.js";
 
 const lc = (x) => String(x).toLowerCase();
@@ -8,6 +9,9 @@ export function agentsToShow(agents, owned) {
   const set = new Set(owned.map(lc));
   return agents.filter((a) => set.has(lc(a.uuid)));
 }
+
+// Games played with an agent, from a { agentId: count } map whose id case may differ.
+export const gamesWith = (counts, id) => Object.entries(counts ?? {}).find(([k]) => lc(k) === lc(id))?.[1] ?? 0;
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
@@ -34,7 +38,7 @@ function playerRow(p) {
   if (p.tier) resolveTier(p.tier).then((t) => { rank.src = t.icon; rank.alt = t.name; }); else rank.hidden = true;
   const peak = el("small");
   if (p.peak) resolveTier(p.peak).then((t) => { peak.textContent = `Peak ${t.name}`; });
-  const who = p.name ? `${p.name}#${p.tag ?? ""}` : p.incognito ? "Incognito" : "Unknown player";
+  const who = p.name ? shownName(`${p.name}#${p.tag ?? ""}`) : p.incognito ? "Incognito" : "Unknown player";
   const form = el("div", { className: "pform", textContent: "…" });
   recentStats(p.puuid).then((s) => { form.textContent = formatForm(s) || "No recent ranked games"; });
   const row = el("div", { className: `prow ${p.isMe ? "me" : ""}` },
@@ -52,7 +56,7 @@ function team(title, players) {
 }
 
 // act(action: "select"|"lock", agentId, matchId)
-export async function renderAgent(root, st, act) {
+export async function renderAgent(root, st, act, hints = null) {
   if (st.state === "idle") {
     root.replaceChildren(el("div", { className: "notice", textContent: "Not in agent select. This page updates by itself as soon as you enter agent select." }));
     return;
@@ -74,6 +78,11 @@ export async function renderAgent(root, st, act) {
   if (st.locked) parts.push(el("div", { className: "notice", textContent: `Agent locked: ${mine?.name ?? "?"}` }));
   parts.push(...team("Your team", st.players ?? []));
 
+  const tip = hints?.bestByMap?.find((b) => b.map === st.mapId);
+  if (tip && !st.locked) {
+    const a = byId.get(lc(tip.agent));
+    if (a) parts.push(el("div", { className: "notice good", textContent: `On this map your best pick has been ${a.name}: ${tip.winRate}% WR in ${tip.games} games (K/D ${tip.kd}).` }));
+  }
   const shown = agentsToShow(agents, st.owned);
   if (!agents.length) parts.push(el("div", { className: "notice", textContent: "Couldn't load the agent list (valorant-api.com). Check your connection and reload." }));
   else if (!shown.length) parts.push(el("div", { className: "notice", textContent: "No unlocked agents found on this account." }));
@@ -82,7 +91,8 @@ export async function renderAgent(root, st, act) {
   for (const a of shown) {
     const sel = st.myAgent && lc(st.myAgent) === lc(a.uuid);
     grid.append(el("div", { className: `card tap ${sel ? "sel" : ""}`, onclick: () => { if (!st.locked) act("select", a.uuid, st.matchId); } },
-      el("img", { src: a.icon, alt: "", loading: "lazy" }), el("div", { className: "name", textContent: a.name })));
+      el("img", { src: a.icon, alt: "", loading: "lazy" }), el("div", { className: "name", textContent: a.name }),
+      ...(hints?.agentGames ? [el("div", { className: "price", textContent: gamesWith(hints.agentGames, a.uuid) ? `${gamesWith(hints.agentGames, a.uuid)} ranked games` : "Not played in kept games" })] : [])));
   }
   parts.push(grid);
 

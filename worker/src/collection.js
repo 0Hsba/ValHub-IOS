@@ -12,6 +12,17 @@ const trim = (l) => ({ Guns: l.Guns ?? [], Sprays: l.Sprays ?? [], Identity: l.I
 // edit : {kind:"skin", weaponId, skinId, skinLevelId, chromaId} | {kind:"charm", weaponId, charmId, charmLevelId, charmInstanceId} | {kind:"charmRemove", weaponId}
 export function applyEdit(loadout, edit) {
   const guns = (loadout.Guns ?? []).map((g) => ({ ...g }));
+  if (edit.kind === "preset") {
+    // A saved set of guns: only the skin and charm fields are applied, to the weapons that exist.
+    for (const p of edit.guns ?? []) {
+      const g = guns.find((x) => String(x.ID).toLowerCase() === String(p.ID).toLowerCase());
+      if (!g || typeof p.SkinID !== "string" || typeof p.SkinLevelID !== "string" || typeof p.ChromaID !== "string") continue;
+      g.SkinID = p.SkinID; g.SkinLevelID = p.SkinLevelID; g.ChromaID = p.ChromaID;
+      if (p.CharmInstanceID && p.CharmID && p.CharmLevelID) { g.CharmInstanceID = p.CharmInstanceID; g.CharmID = p.CharmID; g.CharmLevelID = p.CharmLevelID; }
+      else { delete g.CharmInstanceID; delete g.CharmID; delete g.CharmLevelID; }
+    }
+    return { ...loadout, Guns: guns };
+  }
   const gun = guns.find((g) => String(g.ID).toLowerCase() === String(edit.weaponId).toLowerCase());
   if (!gun) throw Object.assign(new Error("unknown_weapon"), { status: 400 });
   if (edit.kind === "skin") {

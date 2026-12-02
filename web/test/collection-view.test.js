@@ -48,3 +48,25 @@ describe("skinIcons", () => {
       .toEqual(["a.png", "b.png", "c.png", "w.png"]);
   });
 });
+
+import { countByTier } from "../collection-view.js";
+it("counts owned skins per edition and ignores standard ones", () => {
+  const weapons = [{ skins: [
+    { displayName: "Standard Classic", contentTierUuid: "t1", levels: [{ uuid: "L0" }] },
+    { displayName: "Prime", contentTierUuid: "T1", levels: [{ uuid: "L1" }] },
+    { displayName: "Reaver", contentTierUuid: "t2", levels: [{ uuid: "l2" }] },
+    { displayName: "Not owned", contentTierUuid: "t2", levels: [{ uuid: "L3" }] },
+  ] }];
+  expect(countByTier(weapons, ["l0", "L1", "L2"], { t1: "Select", t2: "Premium" })).toEqual({ total: 2, tiers: [["Select", 1], ["Premium", 1]] });
+});
+
+import { collectionValue } from "../collection-view.js";
+it("collectionValue adds the store price of owned skins and skips standard ones", () => {
+  const weapons = [{ skins: [
+    { displayName: "Standard Classic", levels: [{ uuid: "L0" }] },
+    { displayName: "Prime", levels: [{ uuid: "L1" }, { uuid: "L1b" }] },
+    { displayName: "Battle pass skin", levels: [{ uuid: "L2" }] },
+    { displayName: "Not owned", levels: [{ uuid: "L3" }] },
+  ] }];
+  expect(collectionValue(weapons, ["l0", "L1b", "L2"], { l1: 1775, l3: 999 })).toEqual({ total: 1775, priced: 1, count: 2 });
+});

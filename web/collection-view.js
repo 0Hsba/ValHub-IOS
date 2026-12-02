@@ -1,4 +1,5 @@
-import { getWeapons, getBuddies } from "./assets.js";
+import { getWeapons, getBuddies, getContentTiers } from "./assets.js";
+import { getFavWeapons, toggleFavWeapon, getPresets, savePreset, deletePreset } from "./prefs.js";
 
 const lc = (x) => String(x).toLowerCase();
 
@@ -52,6 +53,32 @@ export function buildCharmEdit(weapon, owned) {
   return { kind: "charm", weaponId: weapon.uuid, charmId: owned.buddy.uuid, charmLevelId: owned.levelId, charmInstanceId: owned.instanceId };
 }
 
+// Total VP price of the owned skins that have a store price (level 1 of each skin is the offer).
+export function collectionValue(weapons, ownedLevelIds, prices) {
+  const owned = new Set(ownedLevelIds.map(lc));
+  let total = 0, priced = 0, count = 0;
+  for (const w of weapons) for (const s of w.skins ?? []) {
+    if (isDefaultSkin(s) || !(s.levels ?? []).some((l) => owned.has(lc(l.uuid)))) continue;
+    count++;
+    const p = prices?.[lc(s.levels[0]?.uuid ?? "")];
+    if (p) { total += p; priced++; }
+  }
+  return { total, priced, count };
+}
+
+// Owned skins counted by edition (Select, Deluxe, Premium, Exclusive, Ultra).
+export function countByTier(weapons, ownedLevelIds, tierNames) {
+  const owned = new Set(ownedLevelIds.map(lc));
+  const out = new Map();
+  let total = 0;
+  for (const w of weapons) for (const s of w.skins ?? []) {
+    if (isDefaultSkin(s) || !(s.levels ?? []).some((l) => owned.has(lc(l.uuid)))) continue;
+    const name = tierNames[lc(s.contentTierUuid ?? "")] ?? "Other";
+    out.set(name, (out.get(name) ?? 0) + 1); total++;
+  }
+  return { total, tiers: [...out].sort((a, b) => b[1] - a[1]) };
+}
+
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 // A listed URL can still 404 (broken-image X): on error, try the next candidate, then show a placeholder.
 const picture = (icons) => {
@@ -71,9 +98,10 @@ const item = (icon, name, sub, on, selected) => {
 };
 
 export async function renderCollection(root, data, onEquip) {
-  const [weapons, buddies] = await Promise.all([getWeapons(), getBuddies()]);
+  const [weapons, buddies, tierNames] = await Promise.all([getWeapons(), getBuddies(), getContentTiers()]);
+  const summary = countByTier(weapons, data.owned.levels, tierNames);
   const gunOf = (w) => data.loadout.Guns.find((g) => lc(g.ID) === lc(w.uuid));
-  const st = { weapon: null, skin: null, chroma: null, busy: false };
+  const st = { weapon: null, skin: null, chroma: null, busy: false, q: "", missing: false };
   let drawn = false;
 
   async function apply(edit) {
@@ -84,26 +112,68 @@ export async function renderCollection(root, data, onEquip) {
     st.busy = false; draw();
   }
 
+  const matchesQ = (...names) => !st.q || names.some((n) => String(n ?? "").toLowerCase().includes(st.q.toLowerCase()));
+  function searchBox() {
+    const input = el("input", { type: "search", placeholder: "Search weapon or skin…", value: st.q, className: "search" });
+    input.oninput = () => { st.q = input.value; const pos = input.selectionStart; draw(); const n = root.querySelector(".search"); if (n) { n.focus(); n.setSelectionRange(pos, pos); } };
+    return input;
+  }
   function weaponList() {
     const grid = el("div", { className: "grid two" });
-    for (const w of weapons.filter((x) => gunOf(x))) {
+    const fav = getFavWeapons();
+    const ordered = weapons.filter((x) => gunOf(x)).sort((a, b) => fav.includes(b.uuid) - fav.includes(a.uuid));
+    for (const w of ordered) {
       const eq = w.skins?.find((s) => lc(s.uuid) === lc(gunOf(w).SkinID));
-      grid.append(item(eq ? skinIcons(eq, w) : w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; draw(); }));
+      if (!matchesQ(w.displayName, eq?.displayName)) continue;
+      const card = item(eq ? skinIcons(eq, w) : w.displayIcon, w.displayName, eq?.displayName, () => { st.weapon = w; st.q = ""; draw(); });
+      const star = el("button", { className: "fav", textContent: fav.includes(w.uuid) ? "★" : "☆", ariaLabel: "Favorite weapon",
+        onclick: (e) => { e.stopPropagation(); toggleFavWeapon(w.uuid); draw(); } });
+      card.append(star);
+      grid.append(card);
     }
-    return [grid];
+    const val = data.prices ? collectionValue(weapons, data.owned.levels, data.prices) : null;
+    const sum = el("div", { className: "card" }, el("div", { className: "name", textContent: `${summary.total} skins owned` }),
+      ...(val?.priced ? [el("div", { className: "price", textContent: `Worth about ${val.total.toLocaleString("en-US")} VP at store prices (${val.priced} of ${val.count} skins have one; battle pass and event skins don't)` })] : []),
+      el("div", { className: "price", textContent: summary.tiers.map(([n, c]) => `${n} ${c}`).join(" · ") }));
+    const presets = el("div", { className: "card" }, el("div", { className: "name", textContent: "Loadout presets" }),
+      el("div", { className: "price", textContent: "Save all your equipped skins and buddies, and bring them back with one tap." }));
+    for (const p of getPresets()) {
+      presets.append(el("div", { className: "pv-row", style: "margin-top:8px" },
+        el("button", { className: "pv-chip", textContent: `Apply “${p.name}”`, onclick: () => { if (confirm(`Equip the preset “${p.name}”? Skins you no longer own are skipped by Riot.`)) apply({ kind: "preset", guns: p.guns }); } }),
+        el("button", { className: "pv-chip", textContent: "Delete", onclick: () => { deletePreset(p.name); draw(); } })));
+    }
+    presets.append(el("div", { className: "pv-row", style: "margin-top:8px" }, el("button", { className: "pv-chip", textContent: "Save current loadout",
+      onclick: () => { const name = prompt("Name this preset"); if (name?.trim()) { savePreset(name.trim(), data.loadout.Guns); draw(); } } })));
+    return [sum, presets, searchBox(), grid];
   }
 
   function weaponDetail() {
     const w = st.weapon, gun = gunOf(w);
-    const out = [el("button", { className: "back", textContent: "← Weapons", onclick: () => { st.weapon = null; st.skin = null; draw(); } }),
-      el("h2", { textContent: `${w.displayName} · Skins` })];
+    const out = [el("button", { className: "back", textContent: "← Weapons", onclick: () => { st.weapon = null; st.skin = null; st.q = ""; draw(); } }),
+      el("h2", { textContent: `${w.displayName} · Skins` }), searchBox()];
     const skins = ownedSkins(w, data.owned.levels);
     const grid = el("div", { className: "grid two" });
     for (const o of skins) {
+      if (!matchesQ(o.skin.displayName)) continue;
       const equipped = lc(gun.SkinID) === lc(o.skin.uuid);
       grid.append(item(skinIcons(o.skin, w), o.skin.displayName, equipped ? "Equipped" : "", () => { st.skin = o; st.chroma = null; draw(); }, equipped || st.skin?.skin.uuid === o.skin.uuid));
     }
     out.push(grid);
+    const ownedIds = new Set(skins.map((o) => lc(o.skin.uuid)));
+    const absent = (w.skins ?? []).filter((x) => !ownedIds.has(lc(x.uuid)) && !isDefaultSkin(x) && (x.levels ?? []).length);
+    if (absent.length) {
+      out.push(el("div", { className: "pv-row", style: "margin:12px 0" }, el("button", { className: `pv-chip ${st.missing ? "on" : ""}`,
+        textContent: st.missing ? `Hide the ${absent.length} skins you don't own` : `Show the ${absent.length} skins you don't own`, onclick: () => { st.missing = !st.missing; draw(); } })));
+      if (st.missing) {
+        const miss = el("div", { className: "grid two" });
+        for (const x of absent) {
+          if (!matchesQ(x.displayName)) continue;
+          const c = item(skinIcons(x, w), x.displayName, "Not owned", () => {});
+          c.classList.add("unowned"); miss.append(c);
+        }
+        out.push(miss);
+      }
+    }
     if (st.skin) {
       const chromas = ownedChromas(st.skin.skin, data.owned.chromas);
       const bar = el("div", { className: "card" }, el("div", { className: "name", textContent: st.skin.skin.displayName }));

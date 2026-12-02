@@ -2,7 +2,7 @@
 
 A personal Valorant companion app for iPhone, installed from the browser (no App Store, no Mac, no cost).
 
-**Features:** daily shop, bundles, night market and accessory shop (with item previews) · rank, RR and stats · match history with full scoreboards · battle pass contents and missions · skins and buddies (view and equip) · agent select with the players of your game, their ranks, and a lock-in that waits for your teammates · up to 5 accounts.
+**Features:** a Today home screen (RR today, session goal, wishlist alert, rank-in-danger warning, best agent per map, accent colors) · daily shop, bundles, night market and accessory shop (with item previews) · rank, RR curve and stats (kept between visits, by agent and by map) · wishlist with a star when a wanted skin is on sale · collection summary by edition · match history with full scoreboards · battle pass contents and missions · skins and buddies (search, view and equip) · share a match scoreboard as an image · coach tips after each game · match filters · ACS trend · CSV export of your kept history · duels, notes per match, 7-day recap, rank goal, streamer mode, shop search, favorite weapons · kill feed per round, your kills by weapon, team MVP count, frequent teammates, past seasons, catalog of skins you don't own, customizable home, backup/restore of your phone settings, match history for Unrated/Swiftplay/Spike Rush/Deathmatch, collection value in VP, loadout presets, accounts side by side, best-agent tip and games per agent during agent select, shop history, when-you-win patterns, spending log, light theme, wishlist image · agent select with the players of your game, their ranks, and a lock-in that waits for your teammates · up to 5 accounts.
 
 For personal use only. The Valorant client API is unofficial and can change without notice.
 
@@ -273,3 +273,11 @@ docs/      DEPLOY.md (short version), IPHONE-SETUP.md (phone install)
 Run the tests with `npm test` inside `web/`, `worker/` or `tools/` (after `npm install`).
 
 Author: 0Hsba
+
+## Security notes
+
+- The Worker only answers requests carrying your `X-Access-Code`. Use a long random code (20+ characters). After 10 wrong codes in 10 minutes an address is blocked for a while.
+- Browsers may only call the Worker from `https://0hsba.github.io`. If you host the app elsewhere, add that address to `ORIGINS` in `worker/src/index.js`.
+- The Worker only accepts the Riot regions `eu, na, ap, kr, latam, br` and shards `eu, na, ap, kr`, so a pushed session can never send your tokens to another server.
+- The page ships a Content-Security-Policy: it can only load its own scripts and talk to your Worker and valorant-api.com.
+- Never paste your Riot password anywhere. If you suspect your session cookies leaked, log out of Riot's website, then push a fresh session.

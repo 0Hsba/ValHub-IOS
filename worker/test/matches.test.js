@@ -57,6 +57,7 @@ describe("matches", () => {
     expect(r.players[1]).toMatchObject({ firstDeaths: 1, hs: 0, isMe: false });
     expect(r.rounds[0]).toMatchObject({ n: 1, winningTeam: "Blue", result: "Elimination" });
     expect(r.teams).toEqual([{ teamId: "Blue", won: true, roundsWon: 13 }, { teamId: "Red", won: false, roundsWon: 9 }]);
+    expect(r.duels).toEqual([{ puuid: "OTHER", kills: 1, deaths: 0 }]);
   });
   it("GET /matches/:id returns the detail and rejects a malformed id", async () => {
     const e = env(); await saveAccount(e, "main", { cookies: { ssid: "s" }, region: "eu", shard: "eu" });
@@ -78,17 +79,48 @@ describe("fillNames", () => {
   });
 });
 
-import { computeStats } from "../src/matches.js";
+import { computeStats, groupStats, bestAgentByMap } from "../src/matches.js";
+import { mergeHistory } from "../src/history.js";
+const sm = (won, k, d, a, hd, bd, agent = "A", id = Math.random()) => ({ id, at: id, won, k, d, a, pts: 2000, r: 2, dmg: 200, hd, bd, lg: 0, fk: 1, agent, map: "M" });
 describe("computeStats", () => {
   it("averages K/D, KDA, HS% and win rate", () => {
-    const m = (won, k, d, a, head, body) => ({ won, kills: k, deaths: d, assists: a, points: 2000, firstKills: 1, shots: { head, body, leg: 0 }, rounds: [{ damage: 150 }, { damage: 50 }] });
-    const s = computeStats([m(true, 20, 10, 5, 3, 7), m(false, 10, 10, 5, 1, 9)]);
+    const s = computeStats([sm(true, 20, 10, 5, 3, 7), sm(false, 10, 10, 5, 1, 9)]);
     expect(s).toMatchObject({ games: 2, wins: 1, winRate: 50, kd: 1.5, kda: 2, hs: 20, acs: 1000, adr: 100 });
     expect(computeStats([])).toBeNull();
+  });
+  it("groups by agent, most played first", () => {
+    const g = groupStats([sm(true, 10, 5, 0, 1, 1, "A"), sm(false, 5, 5, 0, 1, 1, "B"), sm(true, 10, 5, 0, 1, 1, "B")], "agent");
+    expect(g.map((x) => [x.id, x.games, x.winRate])).toEqual([["B", 2, 50], ["A", 1, 100]]);
+  });
+  it("bestAgentByMap picks the agent with the best win rate per map, 2 games minimum", () => {
+    const g = [sm(true, 1, 1, 0, 1, 1, "A"), sm(true, 1, 1, 0, 1, 1, "A"), sm(false, 1, 1, 0, 1, 1, "B"), sm(false, 1, 1, 0, 1, 1, "B"), sm(true, 1, 1, 0, 1, 1, "C")];
+    expect(bestAgentByMap(g)).toEqual([expect.objectContaining({ map: "M", agent: "A", winRate: 100, games: 2 })]);
+  });
+  it("mergeHistory dedupes by match id, newest first, capped", () => {
+    const m = mergeHistory([sm(true, 1, 1, 1, 1, 1, "A", 1), sm(true, 1, 1, 1, 1, 1, "A", 2)], [sm(true, 1, 1, 1, 1, 1, "A", 2), sm(true, 1, 1, 1, 1, 1, "A", 3)], 2);
+    expect(m.map((x) => x.id)).toEqual([3, 2]);
   });
 });
 
 import { getPlayerStats } from "../src/matches.js";
 it("getPlayerStats rejects a malformed puuid", async () => {
   await expect(getPlayerStats({}, "a", "nope")).rejects.toMatchObject({ status: 400 });
+});
+
+import { frequentMates, weaponKills } from "../src/matches.js";
+describe("mates and weapons", () => {
+  it("frequentMates needs 3 games together and gives the win rate", () => {
+    const g = (won, tm) => ({ won, tm });
+    expect(frequentMates([g(true, ["a", "b"]), g(false, ["a"]), g(true, ["a", "b"])])).toEqual([{ puuid: "a", games: 3, winRate: 67 }]);
+  });
+  it("weaponKills counts only my kills, most used first", () => {
+    const rounds = [{ playerStats: [{ kills: [{ killer: "me", finishingDamage: { damageItem: "W1" } }, { killer: "me", finishingDamage: { damageItem: "W2" } }, { killer: "x", finishingDamage: { damageItem: "W1" } }] }] },
+      { playerStats: [{ kills: [{ killer: "me", finishingDamage: { damageItem: "W1" } }] }] }];
+    expect(weaponKills(rounds, "me")).toEqual([{ weapon: "W1", count: 2 }, { weapon: "W2", count: 1 }]);
+  });
+});
+
+it("getMatches rejects an unknown queue", async () => {
+  const { getMatches } = await import("../src/matches.js");
+  await expect(getMatches({}, "a", 5, "nope")).rejects.toMatchObject({ status: 400 });
 });

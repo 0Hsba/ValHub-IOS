@@ -1,5 +1,6 @@
 import { getTokens } from "./riotAuth.js";
 import { riotHeaders, upstreamError } from "./riot.js";
+import { recordShop } from "./history.js";
 
 const VP = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741";
 const KC = "85ca954a-41f2-ce94-9b45-8ca3dd39a00d"; // Kingdom Credits
@@ -52,5 +53,7 @@ export async function getShop(env, accountId) {
     res = await fetch(url.replace("%V%", "v2"), { headers });
   }
   if (!res.ok) throw upstreamError(res.status, "/store/storefront");
-  return normalizeStorefront(await res.json());
+  const shop = normalizeStorefront(await res.json());
+  await recordShop(env, accountId, shop);
+  return shop;
 }

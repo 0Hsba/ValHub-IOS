@@ -1,3 +1,4 @@
+import { isWished, toggleWish } from "./wishlist.js";
 import { getWeapons, resolveItem, kindOfItemType } from "./assets.js";
 
 const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
@@ -16,6 +17,7 @@ function bigImage(urls) {
 
 export function closePreview() { document.getElementById("preview")?.remove(); document.body.classList.remove("noscroll"); }
 
+const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 function open(title, subtitle, content) {
   closePreview();
   const sheet = el("div", { className: "pv-sheet", onclick: (e) => e.stopPropagation() },
@@ -58,7 +60,12 @@ export async function previewSkin(levelId, name, priceHtml) {
       el("div", { className: "pv-row" }, ...chromas.map((c) => el("img", { className: "swatch", src: c.swatch ?? c.displayIcon ?? c.fullRender, alt: c.displayName ?? "",
         onclick: () => { if (c.streamedVideo) showVideo(c.streamedVideo); else { showVideo(""); img.set([c.fullRender, c.displayIcon, skin.displayIcon, weapon.displayIcon]); } } }))));
   }
-  open(skin.displayName ?? name, `${weapon.displayName}${priceHtml ? " · " + priceHtml : ""}`, content);
+  const wish = el("button", { className: "pv-chip" });
+  const paint = () => { wish.textContent = isWished(skin.uuid) ? "★ On your wishlist" : "☆ Add to wishlist"; };
+  wish.onclick = () => { toggleWish({ id: skin.uuid, name: skin.displayName, icon: skin.displayIcon ?? skin.levels?.[0]?.displayIcon ?? weapon.displayIcon }); paint(); };
+  paint();
+  content.push(el("div", { className: "pv-row" }, wish));
+  open(skin.displayName ?? name, `${esc(weapon.displayName)}${priceHtml ? " · " + priceHtml : ""}`, content);
 }
 
 // Generic item: buddy, spray, player card, title, bundle…
@@ -66,7 +73,7 @@ export function previewItem(info, priceHtml, extra = "") {
   const img = bigImage([info.big, info.icon]);
   const content = [el("div", { className: "pv-media" }, info.video ? el("video", { src: info.video, controls: true, autoplay: true, muted: true, loop: true, playsInline: true, className: "pv-img" }) : img)];
   if (!info.big && !info.icon && !info.video) content[0] = el("div", { className: "noicon", textContent: info.label ?? "No preview" });
-  open(info.name, [info.label, extra, priceHtml].filter(Boolean).join(" · "), content);
+  open(info.name, [esc(info.label), esc(extra), priceHtml].filter(Boolean).join(" · "), content);
 }
 
 export { resolveItem, kindOfItemType };

@@ -33,13 +33,16 @@ async function request(path, accountId, init = {}) {
 
 export const getShop = (accountId = getAccountId()) => request("/shop", accountId);
 export const getRank = (accountId = getAccountId()) => request("/rank", accountId);
-export const getMatches = (accountId = getAccountId(), n = 10) => request(`/matches?n=${n}`, accountId);
+export const getMatches = (accountId = getAccountId(), n = 10, queue = "competitive") => request(`/matches?n=${n}&queue=${encodeURIComponent(queue)}`, accountId);
+export const getPrices = (accountId = getAccountId()) => request("/prices", accountId);
 export const getMatchDetail = (matchId, accountId = getAccountId()) => request(`/matches/${encodeURIComponent(matchId)}`, accountId);
 export const getContracts = (accountId = getAccountId()) => request("/contracts", accountId);
 export const getCollection = (accountId = getAccountId()) => request("/collection", accountId);
 export const equip = async (edit, accountId = getAccountId()) =>
   (await request("/loadout/equip", accountId, { method: "POST", body: JSON.stringify(edit), headers: { "Content-Type": "application/json" } })).loadout;
 export const getPlayerStats = (puuid, accountId = getAccountId()) => request(`/player-stats/${encodeURIComponent(puuid)}`, accountId);
+export const getShopHistory = (accountId = getAccountId()) => request("/shop-history", accountId);
+export const getHistory = (accountId = getAccountId()) => request("/history", accountId);
 export const getPregame = (accountId = getAccountId()) => request("/pregame", accountId);
 export const pickAgent = (action, matchId, agentId, accountId = getAccountId()) =>
   request(`/pregame/${action}`, accountId, { method: "POST", body: JSON.stringify({ matchId, agentId }), headers: { "Content-Type": "application/json" } });

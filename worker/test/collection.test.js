@@ -81,3 +81,17 @@ describe("collection", () => {
     expect(await bad.json()).toMatchObject({ error: "upstream", status: 500, where: "/personalization/v2/players/{puuid}/playerloadout" });
   });
 });
+
+describe("presets", () => {
+  it("applies a saved set to existing weapons only and keeps everything else", () => {
+    const n = applyEdit(loadout(), { kind: "preset", guns: [
+      { ID: "vandal", SkinID: "s9", SkinLevelID: "l9", ChromaID: "c9" },
+      { ID: "ghost", SkinID: "g", SkinLevelID: "g", ChromaID: "g" },
+      { ID: "phantom", SkinID: 5, SkinLevelID: "x", ChromaID: "x" },
+    ] });
+    expect(n.Guns[0]).toEqual({ ID: "vandal", SkinID: "s9", SkinLevelID: "l9", ChromaID: "c9" }); // charm removed: preset had none
+    expect(n.Guns[1].SkinID).toBe("p0"); // invalid entry ignored
+    expect(n.Guns).toHaveLength(2);
+    expect(n.Identity).toEqual({ PlayerCardID: "card" });
+  });
+});

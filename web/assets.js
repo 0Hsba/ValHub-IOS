@@ -9,6 +9,7 @@ const maps = memo(async () => Object.fromEntries((await api("maps?language=en-US
 const agents = memo(async () => Object.fromEntries((await api("agents?isPlayableCharacter=true&language=en-US")).map((a) => [a.uuid.toLowerCase(), { name: a.displayName, icon: a.displayIcon }])));
 
 const safe = async (get, key, fallback) => { try { return (await get())[key] ?? fallback; } catch { return fallback; } };
+export const getTiers = () => tiers().catch(() => ({}));
 export const resolveTier = (t) => safe(tiers, t, { name: t === 0 ? "Unranked" : `Rank ${t}`, icon: "" });
 export const resolveMap = (url) => safe(maps, url, { name: "Unknown map", icon: "" });
 export const resolveAgent = (id) => safe(agents, String(id).toLowerCase(), { name: "Agent", icon: "" });
@@ -20,6 +21,8 @@ export const getContractDefs = () => contractDefs().catch(() => []);
 export const getSeasons = () => seasons().catch(() => []);
 export const resolveMission = async (id) => { try { return (await missionDefs())[String(id).toLowerCase()] ?? null; } catch { return null; } };
 
+const tiersMemo = memo(async () => Object.fromEntries((await api("contenttiers?language=en-US")).map((t) => [t.uuid.toLowerCase(), t.displayName])));
+export const getContentTiers = () => tiersMemo().catch(() => ({}));
 const weaponsMemo = memo(() => api("weapons?language=en-US"));
 const buddiesMemo = memo(() => api("buddies?language=en-US"));
 export const getWeapons = () => weaponsMemo().catch(() => []);

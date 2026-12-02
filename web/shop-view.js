@@ -1,5 +1,8 @@
 import { resolveItem, kindOfItemType } from "./assets.js";
-import { previewSkin, previewItem } from "./preview.js";
+import { previewSkin, previewItem, findSkin } from "./preview.js";
+import { getWishlist, isWished, toggleWish } from "./wishlist.js";
+import { getShopHistory } from "./api.js";
+import { shareWishlist } from "./share.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -52,16 +55,68 @@ function card(info, priceHtml, tag, sub, onOpen) {
   return el;
 }
 
+// Marks the cards of wishlisted skins and shows a banner when one is on sale.
+function markWished(root, cards) {
+  let found = 0;
+  Promise.all(cards.map(async ({ node, offerId }) => {
+    const hit = await findSkin(offerId);
+    if (hit && isWished(hit.skin.uuid)) {
+      found++;
+      node.classList.add("wished");
+      node.append(Object.assign(document.createElement("span"), { className: "tag next", textContent: "★ Wishlist" }));
+    }
+  })).then(() => {
+    if (found) root.prepend(Object.assign(document.createElement("div"), { className: "notice good", textContent: `★ ${found === 1 ? "A skin" : found + " skins"} from your wishlist ${found === 1 ? "is" : "are"} in the shop right now!` }));
+  });
+}
+
+// Daily shops seen so far (the server keeps one entry per day that you opened the shop).
+async function renderShopHistory(root) {
+  root.append(Object.assign(document.createElement("div"), { className: "notice", textContent: "Loading…" }));
+  let days;
+  try { days = (await getShopHistory()).days ?? []; } catch { root.replaceChildren(Object.assign(document.createElement("div"), { className: "notice", textContent: "Couldn't load the shop history." })); return; }
+  if (!days.length) { root.replaceChildren(Object.assign(document.createElement("div"), { className: "notice", textContent: "Nothing yet: each day you open the shop is kept here." })); return; }
+  root.replaceChildren();
+  for (const d of days.slice(0, 14)) {
+    const h = document.createElement("h2"); h.textContent = new Date(d.day + "T12:00:00Z").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+    const list = document.createElement("div"); list.className = "grid two";
+    d.offers.forEach((id) => list.append(card(resolveSkin(id), "", null, null, (i) => previewSkin(id, i.name, ""))));
+    root.append(h, list);
+  }
+}
+
 // Fills `root` with the list for the requested tab.
 export function renderShop(root, shop, tab) {
   root.replaceChildren();
+  if (tab === "history") { renderShopHistory(root); return; }
+  if (tab !== "wishlist") {
+    const q = document.createElement("input");
+    Object.assign(q, { type: "search", placeholder: "Search this tab…", className: "search" });
+    q.oninput = () => root.querySelectorAll(".grid > .card").forEach((c) => { c.hidden = !!q.value && !(c.querySelector(".name")?.textContent ?? "").toLowerCase().includes(q.value.toLowerCase()); });
+    root.append(q);
+  }
   const list = document.createElement("div");
   list.className = tab === "bundles" ? "grid" : "grid two";
-  if (tab === "daily") shop.daily.forEach((o) => { const p = `<span class="vp">${fmt(o.cost)}</span>`; list.append(card(resolveSkin(o.offerId), p, null, null, (i) => previewSkin(o.offerId, i.name, p))); });
+  if (tab === "wishlist") {
+    const items = getWishlist();
+    if (!items.length) { root.append(Object.assign(document.createElement("div"), { className: "notice", textContent: "Your wishlist is empty. Open a skin in the shop and tap “Add to wishlist”: you'll see a star on it whenever it is on sale." })); return; }
+    const sh = document.createElement("button"); sh.className = "pv-chip"; sh.textContent = "Share my wishlist";
+    sh.onclick = async () => { try { await shareWishlist(items); } catch { /* cancelled */ } };
+    const bar = Object.assign(document.createElement("div"), { className: "pv-row", style: "margin-bottom:10px" });
+    bar.append(sh); root.append(bar);
+    items.forEach((w) => {
+      const c = card(Promise.resolve({ name: w.name, icon: w.icon }), "Tap to remove", null, null, () => { toggleWish(w); renderShop(root, shop, tab); });
+      list.append(c);
+    });
+    root.append(list);
+    return;
+  }
+  const skinCards = [];
+  if (tab === "daily") shop.daily.forEach((o) => { const p = `<span class="vp">${fmt(o.cost)}</span>`; const c = card(resolveSkin(o.offerId), p, null, null, (i) => previewSkin(o.offerId, i.name, p)); skinCards.push({ node: c, offerId: o.offerId }); list.append(c); });
   if (tab === "bundles") shop.bundles.forEach((b) => list.append(card(resolveBundle(b.id), `Featured bundle · ${formatCountdown(b.endsInSeconds)}`, null, null, (i) => previewItem({ ...i, big: i.icon, label: "Bundle" }, `Ends in ${formatCountdown(b.endsInSeconds)}`))));
   if (tab === "night" && shop.nightMarket) {
     shop.nightMarket.forEach((o) => { const p = `<s>${fmt(o.cost)}</s> <span class="vp">${fmt(o.discountedCost)}</span>`;
-      list.append(card(resolveSkin(o.offerId), p, `-${o.discountPercent}%`, null, (i) => previewSkin(o.offerId, i.name, p))); });
+      const c = card(resolveSkin(o.offerId), p, `-${o.discountPercent}%`, null, (i) => previewSkin(o.offerId, i.name, p)); skinCards.push({ node: c, offerId: o.offerId }); list.append(c); });
   }
   if (tab === "accessories") {
     if (!shop.accessories?.length) { root.append(Object.assign(document.createElement("div"), { className: "notice", textContent: "No accessory offers right now." })); return; }
@@ -73,4 +128,5 @@ export function renderShop(root, shop, tab) {
     });
   }
   root.append(list);
+  if (skinCards.length && getWishlist().length) markWished(root, skinCards);
 }
